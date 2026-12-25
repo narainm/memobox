@@ -243,6 +243,37 @@ def test_promote_copies_project_memory_to_global_store(tmp_path: Path, capsys: p
     assert global_store.open_raw_trace(promoted.id) == [{"event": "evidence"}]
     assert project_store.open_mail("task-1").status == "archived"
 
+def test_curate_duplicates_project_isolation(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = JsonMemoBoxStore(tmp_path / "project")
+
+    # Colon collision
+    store.add_mail(make_mail(1, project="app", subject="api:deploy"))
+    store.add_mail(make_mail(2, project="app:api", subject="Deploy"))
+
+    # Different projects with identical subjects
+    store.add_mail(make_mail(3, project="frontend", subject="Build"))
+    store.add_mail(make_mail(4, project="backend", subject="Build"))
+
+    # Genuine duplicates within the same project
+    store.add_mail(make_mail(5, project="app", subject="Deployment Guide"))
+    store.add_mail(make_mail(6, project="app", subject="deployment-guide"))
+    store.add_mail(make_mail(7, project="app", subject="deployment_guide"))
+
+    assert main([
+        "--store", str(store.root),
+        "curate", "duplicates", "--json"
+    ]) == 0
+
+    duplicates = json.loads(capsys.readouterr().out)
+
+    assert len(duplicates) == 1
+    assert duplicates[0]["key"] == "app:deployment guide"
+    assert {entry["id"] for entry in duplicates[0]["entries"]} == {
+        "task-5", "task-6", "task-7"
+    }
 
 def test_curate_duplicates_and_merge(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     store = JsonMemoBoxStore(tmp_path / "project")

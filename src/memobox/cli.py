@@ -253,17 +253,22 @@ def cmd_curate(store: JsonMemoBoxStore, args: argparse.Namespace) -> int:
 
 
 def cmd_curate_duplicates(store: JsonMemoBoxStore, args: argparse.Namespace) -> int:
-    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+
     for entry in store.list_index():
         if args.project and entry.project != args.project:
             continue
-        key = f"{entry.project}:{normalize_duplicate_key(entry.subject)}"
+        key = (entry.project, normalize_duplicate_key(entry.subject))
         groups[key].append(entry.to_dict())
+
     duplicates = [
-        {"key": key, "entries": entries}
-        for key, entries in sorted(groups.items())
+        {"key": f"{key[0]}:{key[1]}", "entries": entries}
+        for key, entries in sorted(
+            groups.items(), key=lambda item: ":".join(item[0])
+        )
         if len(entries) > 1
     ]
+
     if args.json:
         print_json(duplicates)
     else:
